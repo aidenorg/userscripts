@@ -17,8 +17,8 @@
 ;(() => {
 	'use strict'
 
-	// L'application bureau écoute sur ce port (desktop/src/main/softwares/weclever-relay.ts).
-	const RELAY_URL = 'http://127.0.0.1:47816/weclever'
+	// L'application bureau écoute sur le premier libre (WECLEVER_RELAY_PORTS de desktop/src/main/softwares/weclever-relay.ts).
+	const RELAY_PORTS = [47816, 61816]
 	// Propre à chaque branche : master en prod, staging, develop en local (MAIN_VITE_APP_PROTOCOL).
 	const APP_PROTOCOL = 'aidendev'
 
@@ -33,6 +33,8 @@
 	const BUTTON_TITLE = 'Ouvrir dans Aiden'
 
 	let reachable = true
+	let portIndex = 0
+	let failedInRow = 0
 
 	loop()
 
@@ -56,8 +58,13 @@
 			let call
 			try {
 				call = await relay('GET', '/next', doctorId)
+				failedInRow = 0
 				setReachable(true)
 			} catch (error) {
+				// Chaque port est essayé une fois avant d'attendre : l'application a pu redémarrer sur l'autre.
+				portIndex = (portIndex + 1) % RELAY_PORTS.length
+				if (++failedInRow < RELAY_PORTS.length) continue
+				failedInRow = 0
 				setReachable(false, error)
 				await wait(RETRY_MS)
 				continue
@@ -215,7 +222,7 @@
 		return new Promise((resolve, reject) => {
 			GM_xmlhttpRequest({
 				method,
-				url: RELAY_URL + path,
+				url: `http://127.0.0.1:${RELAY_PORTS[portIndex]}/weclever${path}`,
 				headers: {
 					// Une page web ne peut pas poser cet en-tête sans pré-requête CORS, que le relais refuse.
 					'X-Aiden-Weclever': '1',
@@ -225,7 +232,8 @@
 				data: body !== undefined ? JSON.stringify(body) : undefined,
 				timeout: RELAY_TIMEOUT_MS,
 				onload: (response) => {
-					if (response.status === 200) resolve(JSON.parse(response.responseText))
+					if (!/^x-aiden-relay:/im.test(response.responseHeaders)) reject(new Error('Port pris par un autre logiciel'))
+					else if (response.status === 200) resolve(JSON.parse(response.responseText))
 					else if (response.status === 204) resolve(null)
 					else reject(new Error(`Relais Aiden : HTTP ${response.status}`))
 				},
