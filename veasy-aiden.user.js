@@ -22,13 +22,10 @@
 
 	const AIDEN_LINK_ID = '41d3n-l1nk'
 
-	// Signale le script à l'application Aiden du poste, absente sur les postes sans elle.
-	GM_xmlhttpRequest({
-		method: 'GET',
-		url: 'http://127.0.0.1:47816/veasy/ping',
-		headers: { 'X-Aiden-Veasy': '1' },
-		onerror: () => {},
-	})
+	// L'application bureau écoute sur le premier libre (WECLEVER_RELAY_PORTS de desktop/src/main/softwares/weclever-relay.ts).
+	const RELAY_PORTS = [47816, 61816]
+
+	pingAiden(0)
 
 	let timerId = setTimeout(init, 500)
 
@@ -423,6 +420,22 @@
 				log(`Timeout pour les sélecteurs:`, selectors)
 				resolve(null)
 			}, timeout)
+		})
+	}
+
+	/**
+	 * Signale le script à l'application Aiden du poste, absente sur les postes sans elle.
+	 * @param {number} portIndex
+	 */
+	function pingAiden(portIndex) {
+		const tryNext = () => portIndex + 1 < RELAY_PORTS.length && pingAiden(portIndex + 1)
+		GM_xmlhttpRequest({
+			method: 'GET',
+			url: `http://127.0.0.1:${RELAY_PORTS[portIndex]}/veasy/ping`,
+			headers: { 'X-Aiden-Veasy': '1' },
+			// Un port qui répond sans la signature du relais est pris par un autre logiciel.
+			onload: (response) => !/^x-aiden-relay:/im.test(response.responseHeaders) && tryNext(),
+			onerror: tryNext,
 		})
 	}
 
