@@ -200,6 +200,7 @@
 			id: String(contact.id),
 			// Numéro de dossier repris par l'imagerie Vatech.
 			imagingId: String(contact.vatech_chart_number || contact.nbr || ''),
+			recordNumber: String(contact.nbr || ''),
 			lastname: contact.lastname || '',
 			firstname: contact.firstname || '',
 			// Minuit UTC : la date se lit telle quelle.
